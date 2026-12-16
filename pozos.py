@@ -450,17 +450,23 @@ def mostrar_modulo(api_key, bytes_pozos, bytes_inasistencias=None):
     # --- 5. ALERTAS Y PENDIENTES ---
     st.subheader("⚠️ Alertas y Pendientes")
 
-    col_al1, col_al2, col_al3 = st.columns(3)
+    col_al1, col_al2, col_al3, col_al4 = st.columns(4)
     with col_al1:
         opciones_form_alertas = formularios_ordenados[::-1] + ["Todos"]
         filtro_form_al = st.selectbox("📋 Filtrar por Formulario:", opciones_form_alertas, index=0, key="f_form_alertas_sub")
     with col_al2:
-        lista_sups = ["Todos"] + sorted(df_filtrado_global['Regional / supervisor'].dropna().unique().tolist())
-        filtro_sup_al = st.selectbox("👔 Filtrar por Supervisor:", lista_sups, index=0, key="f_sup_alertas_sub")
+        lista_terrs = ["Todos"] + sorted(df_filtrado_global['Territorial'].dropna().unique().tolist())
+        filtro_terr_al = st.selectbox("🎯 Filtrar por Territorial:", lista_terrs, index=0, key="f_terr_alertas_sub")
+
+    df_al_terr = df_filtrado_global if filtro_terr_al == "Todos" else df_filtrado_global[df_filtrado_global['Territorial'] == filtro_terr_al]
+
     with col_al3:
+        lista_sups = ["Todos"] + sorted(df_al_terr['Regional / supervisor'].dropna().unique().tolist())
+        filtro_sup_al = st.selectbox("👔 Filtrar por Supervisor:", lista_sups, index=0, key="f_sup_alertas_sub")
+    with col_al4:
         filtro_estado_al = st.selectbox("🔍 Filtrar por Estado:", ["Todos", "No comprobado", "Sin respuesta"], index=0, key="f_estado_alertas_sub")
 
-    df_alertas_raw = df_filtrado_global if filtro_form_al == "Todos" else df_filtrado_global[df_filtrado_global['Formulario'] == filtro_form_al]
+    df_alertas_raw = df_al_terr if filtro_form_al == "Todos" else df_al_terr[df_al_terr['Formulario'] == filtro_form_al]
     if filtro_sup_al != "Todos":
         df_alertas_raw = df_alertas_raw[df_alertas_raw['Regional / supervisor'] == filtro_sup_al]
 
