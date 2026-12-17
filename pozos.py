@@ -134,6 +134,20 @@ def cargar_y_precomputar_pozos(bytes_pozos, bytes_inasistencias):
     col_url = next((c for c in df_p.columns if any(w in str(c).lower() for w in ['url', 'link', 'foto', 'image', 'imagen', 'evidencia'])), None)
     df_p = ordenar_base_pozos_cronologicamente(df_p)
 
+    # --- CÁLCULO DE DÍAS SIN APROBADA (GLOBAL, IGNORANDO FILTRO DE FORMULARIO) ---
+    df_matches = df_p[
+        df_p['RESULTADO'].astype(str).str.strip().str.lower().apply(lambda r: 'match' in r and 'no_match' not in r)
+    ].copy()
+    
+    dict_dias_sin_aprobada = {}
+    if not df_matches.empty and '_FECHA_HORA_ORDEN' in df_matches.columns:
+        ultima_fecha_match = df_matches.groupby('TERMINAL')['_FECHA_HORA_ORDEN'].max().dt.normalize()
+        hoy = pd.Timestamp.today().normalize()
+        dias_diff = (hoy - ultima_fecha_match).dt.days
+        dict_dias_sin_aprobada = dias_diff.dropna().astype(int).to_dict()
+
+    df_universo['Días sin Aprobada'] = df_universo['TERMINAL'].map(dict_dias_sin_aprobada)
+
     formularios_validos = [f for f in df_p['FORMULARIO'].dropna().unique().tolist() if 'POZO' in str(f).upper() and 'NL' not in str(f).upper()]
     formularios_ordenados = ordenar_formularios_por_fecha(formularios_validos)
 
@@ -483,7 +497,10 @@ def mostrar_modulo(api_key, bytes_pozos, bytes_inasistencias=None):
     if filtro_estado_al != "Todos":
         df_tabla_final = df_tabla_final[df_tabla_final['Estado'] == filtro_estado_al]
 
-    cols_orden = ['Formulario', 'Territorial', 'Regional / supervisor', 'Tipo de Punto', 'TERMINAL', 'Estado', 'Intentos', 'Evidencia']
+    cols_orden = [
+        'Formulario', 'Territorial', 'Regional / supervisor', 'Tipo de Punto',
+        'TERMINAL', 'Estado', 'Intentos', 'Días sin Aprobada', 'Evidencia'
+    ]
     df_mostrar = df_tabla_final[[c for c in cols_orden if c in df_tabla_final.columns]].rename(columns={'TERMINAL': 'Terminal'})
 
     if df_mostrar.empty:
@@ -496,13 +513,20 @@ def mostrar_modulo(api_key, bytes_pozos, bytes_inasistencias=None):
             hide_index=True,
             column_config={
                 "Intentos": st.column_config.NumberColumn("Intentos", format="%d"),
+                "Días sin Aprobada": st.column_config.NumberColumn(
+                    "Días sin Aprobada",
+                    help="Días transcurridos desde la última imagen aprobada (match) del punto en cualquier formulario",
+                    format="%d"
+                ),
                 "Evidencia": st.column_config.LinkColumn("Evidencia", validate=r"^https?://.*", display_text="👁️ Ver Foto")
             }
         )
 
         if st.button("📋 Copiar Pendientes de Pozo para WhatsApp", key="btn_wsp_pozo"):
             lineas = [
-                f"Form: {r['Formulario']} | Term: {r['Terminal']} ({r.get('Tipo de Punto', '-')}) | Terr: {r['Territorial']} | Sup: {r['Regional / supervisor']} | Estado: {r['Estado']} | Intentos: {r['Intentos']}" + (f" | Foto: {r['Evidencia']}" if pd.notna(r['Evidencia']) else "")
+                f"Form: {r['Formulario']} | Term: {r['Terminal']} ({r.get('Tipo de Punto', '-')}) | Terr: {r['Territorial']} | Sup: {r['Regional / supervisor']} | Estado: {r['Estado']} | Intentos: {r['Intentos']}"
+                + (f" | Días sin aprobada: {int(r['Días sin Aprobada'])}" if pd.notna(r.get('Días sin Aprobada')) else "")
+                + (f" | Foto: {r['Evidencia']}" if pd.notna(r['Evidencia']) else "")
                 for _, r in df_mostrar.iterrows()
             ]
             st.code("\n".join(lineas), language=None)
