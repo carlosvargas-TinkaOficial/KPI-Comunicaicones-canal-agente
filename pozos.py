@@ -501,7 +501,13 @@ def mostrar_modulo(api_key, bytes_pozos, bytes_inasistencias=None):
         'Formulario', 'Territorial', 'Regional / supervisor', 'Tipo de Punto',
         'TERMINAL', 'Estado', 'Intentos', 'Días sin Aprobada', 'Evidencia'
     ]
-    df_mostrar = df_tabla_final[[c for c in cols_orden if c in df_tabla_final.columns]].rename(columns={'TERMINAL': 'Terminal'})
+    df_mostrar = df_tabla_final[[c for c in cols_orden if c in df_tabla_final.columns]].rename(columns={'TERMINAL': 'Terminal'}).copy()
+
+    # Reemplazar valores vacíos (None/NaN) por "Sin registro"
+    if 'Días sin Aprobada' in df_mostrar.columns:
+        df_mostrar['Días sin Aprobada'] = df_mostrar['Días sin Aprobada'].apply(
+            lambda x: str(int(x)) if pd.notna(x) else "Sin registro"
+        )
 
     if df_mostrar.empty:
         st.success("🎉 ¡Excelente! No hay pendientes registrados bajo los filtros seleccionados.")
@@ -513,10 +519,9 @@ def mostrar_modulo(api_key, bytes_pozos, bytes_inasistencias=None):
             hide_index=True,
             column_config={
                 "Intentos": st.column_config.NumberColumn("Intentos", format="%d"),
-                "Días sin Aprobada": st.column_config.NumberColumn(
+                "Días sin Aprobada": st.column_config.TextColumn(
                     "Días sin Aprobada",
-                    help="Días transcurridos desde la última imagen aprobada (match) del punto en cualquier formulario",
-                    format="%d"
+                    help="Días transcurridos desde la última imagen aprobada (match) del punto en cualquier formulario"
                 ),
                 "Evidencia": st.column_config.LinkColumn("Evidencia", validate=r"^https?://.*", display_text="👁️ Ver Foto")
             }
@@ -524,8 +529,7 @@ def mostrar_modulo(api_key, bytes_pozos, bytes_inasistencias=None):
 
         if st.button("📋 Copiar Pendientes de Pozo para WhatsApp", key="btn_wsp_pozo"):
             lineas = [
-                f"Form: {r['Formulario']} | Term: {r['Terminal']} ({r.get('Tipo de Punto', '-')}) | Terr: {r['Territorial']} | Sup: {r['Regional / supervisor']} | Estado: {r['Estado']} | Intentos: {r['Intentos']}"
-                + (f" | Días sin aprobada: {int(r['Días sin Aprobada'])}" if pd.notna(r.get('Días sin Aprobada')) else "")
+                f"Form: {r['Formulario']} | Term: {r['Terminal']} ({r.get('Tipo de Punto', '-')}) | Terr: {r['Territorial']} | Sup: {r['Regional / supervisor']} | Estado: {r['Estado']} | Intentos: {r['Intentos']} | Días sin aprobada: {r.get('Días sin Aprobada', 'Sin registro')}"
                 + (f" | Foto: {r['Evidencia']}" if pd.notna(r['Evidencia']) else "")
                 for _, r in df_mostrar.iterrows()
             ]
